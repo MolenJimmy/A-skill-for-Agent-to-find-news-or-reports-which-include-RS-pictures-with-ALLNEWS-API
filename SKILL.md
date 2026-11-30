@@ -7,7 +7,10 @@ description: 用 ALLNewsAPI（付费 Starter 档）按日期范围获取新闻�
 
 目标：给定日期范围，产出"完整文本 + 经图像确证的影像"的新闻条目，按影像类型分为**严格遥感影像**（nadir 正射、传感器获取）与**地理信息影像**（可定位的航拍/俯拍/街景）两类分别保存。
 
-## API 限制（Starter 付费档，2026-11 实测）
+## API 限制（2026-11 实测，Starter 付费档；首次使用自动探测）
+
+- **首次使用（或换 key）时先跑档位探测**：`python <skill_dir>\scripts\probe_key_tier.py`，用 2~3 次请求探测 key 档位（单页上限、分页是否可用、全文是否可用），结果写入 `data/allnewsapi_limits.json`。后续所有请求由 fetch 脚本读取该文件自动遵守：分页不可用时拒绝 `--page >1`（不扣请求），`--max` 超出档位上限时自动降档。**未生成 limits 文件前不要开始全量日扫**。
+- 下面各条为 Starter 付费档实测值；其他档位（如免费版：单页仅 5 条、无分页、无全文）以探测结果为准，不要套用。
 
 - **5000 requests/day**，超量 $0.002/req → 默认不超免费额度。每次调用脚本都会记录到 `data/api_budget.jsonl`（相对工作区根目录，下同），脚本输出里有 `requests_used_today` / `requests_remaining_today`。执行前先留意剩余额度，余额不足时主动告知用户并缩减范围。
 - **每请求最多 20 条**（请求 >20 会被 403 拒绝）。
@@ -21,7 +24,7 @@ description: 用 ALLNewsAPI（付费 Starter 档）按日期范围获取新闻�
 - **`domain` 参数同样无效**（2026-11-26 实测）：官方宣称支持 `domain=nytimes` 域名过滤，实测各种写法均被静默忽略，返回无过滤结果。**无法通过本 API 定向抓取特定源**（如 NASA Earth Observatory）——定向遥感源要用 RSS/官网直采，见阶段 1 备选模式。
 - **`q` 最长 100 字符**（超过返回 400）。主题词表因此拆成多个 ≤100 字符的子查询。
 - **content 全文关键词搜索无效**（2026-11-23 实测）：无论 `searchin` 是否含 `content`、无论日期，仅出现在正文的关键词一律匹配 0 条。关键词实际只在 title/description 上匹配。脚本默认 `searchin=title,description`；`content=true` 仅用于取回全文供第一轮 agent 审查。这意味着第一轮召回依赖标题/摘要措辞，词表必须保持宽泛。
-- 免费版 key 的降级信号：收到 403 "Pagination is not available" 或 "The starter plan allows up to 20 items" 说明 key 档位与预期不符，立即停止并告知用户，不要重试。
+- 免费版 key 的降级信号：收到 403 "Pagination is not available" 或 "The starter plan allows up to 20 items" 说明 key 档位与预期不符，立即停止并告知用户，不要重试——正确做法是先跑 `probe_key_tier.py` 重新探测档位。
 
 ## 阶段 0 — 准备
 

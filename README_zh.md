@@ -32,7 +32,12 @@
 2. 用以下任一方式提供 key：
    - 设置环境变量 `ALLNEWSAPI_API_KEY`（推荐）；或
    - 把 key 放在工作目录下的 `allnewsapi_api_key.txt` 文件里。
-3. 可用环境变量调整账本位置：`ALLNEWSAPI_KEY_FILE`、`ALLNEWSAPI_BUDGET_LOG`（或 `--key-file` / `--budget-log` 参数）。
+3. **首次使用：探测 key 档位**——
+   ```bash
+   python scripts/probe_key_tier.py
+   ```
+   只花 2~3 次请求，把档位信息（单页条数上限、分页是否可用、全文是否可用）写入 `data/allnewsapi_limits.json`。抓取脚本会自动读取该文件：无分页权限的 key 直接拒绝 `--page > 1`（不扣请求），`--max` 超出档位上限时自动降档，不用靠烧请求去试错。更换 key 后重跑一次探测即可。
+4. 可用环境变量调整文件位置：`ALLNEWSAPI_KEY_FILE`、`ALLNEWSAPI_BUDGET_LOG`、`ALLNEWSAPI_LIMITS_FILE`（或对应命令行参数）。
 
 所有路径（缓存、输出、账本）均**相对当前工作目录**：
 
@@ -40,6 +45,7 @@
 <工作目录>/
 ├── allnewsapi_api_key.txt      # 本地密钥文件（切勿提交到任何仓库）
 ├── data/
+│   ├── allnewsapi_limits.json  # 探测到的 key 档位限制（来自 probe_key_tier.py）
 │   ├── api_budget.jsonl        # 预算日志（必须保留，删了会破坏用量统计）
 │   └── rs_cache/               # 按天全量缓存 + .ledger.json 页级账本
 └── rs_news/
@@ -79,6 +85,7 @@ python scripts/fetch_allnews_paid.py \
 ```
 SKILL.md                      # 面向 agent 的工作流程（技能本体）
 scripts/fetch_allnews_paid.py # 逐次抓取脚本（含页级账本 + 预算日志）
+scripts/probe_key_tier.py     # 首次使用档位探测（写入 data/allnewsapi_limits.json）
 references/query-themes.md    # 应急降级用主题关键词子查询（每条 ≤100 字符）
 ```
 

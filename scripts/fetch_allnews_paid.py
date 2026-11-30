@@ -30,6 +30,7 @@ API_URL = "https://api.allnewsapi.com/search"
 # env vars if your layout differs.
 DEFAULT_KEY_FILE = str(Path("allnewsapi_api_key.txt"))
 DEFAULT_BUDGET_LOG = str(Path("data") / "api_budget.jsonl")
+DEFAULT_LIMITS_FILE = str(Path("data") / "allnewsapi_limits.json")
 
 
 def call_api(params: dict[str, str], timeout: float, retries: int) -> dict[str, Any]:
@@ -87,6 +88,10 @@ def main() -> int:
     parser.add_argument("--output", required=True, help="Output JSONL cache file (appended, dedup by url)")
     parser.add_argument("--budget-log", default=os.environ.get("ALLNEWSAPI_BUDGET_LOG", DEFAULT_BUDGET_LOG))
     parser.add_argument("--key-file", default=os.environ.get("ALLNEWSAPI_KEY_FILE", DEFAULT_KEY_FILE))
+    parser.add_argument("--limits-file", default=os.environ.get("ALLNEWSAPI_LIMITS_FILE", DEFAULT_LIMITS_FILE),
+                        help="JSON produced by probe_key_tier.py; empty q value disables tier checks")
+    parser.add_argument("--ignore-limits", action="store_true",
+                        help="Skip tier-limit enforcement even if a limits file exists")
     parser.add_argument("--timeout", type=float, default=60.0)
     parser.add_argument("--retries", type=int, default=4)
     args = parser.parse_args()
@@ -94,6 +99,28 @@ def main() -> int:
     api_key = os.environ.get("ALLNEWSAPI_API_KEY") or Path(args.key_file).read_text(encoding="utf-8").strip()
     if not api_key:
         parser.error("API key is empty")
+
+    # Tier-limit enforcement (from probe_key_tier.py output, if present).
+    limits: dict[str, Any] = {}
+    if not args.ignore_limits:
+        limits_path = Path(args.limits_file)
+        if limits_path.exists():
+            try:
+                limits = json.loads(limits_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                print(f"Warning: unreadable limits file {limits_path}, skipping tier checks", file=sys.stderr)
+        if limits:
+            tier = limits.get("tier")
+            if args.page > 1 and limits.get("pagination") is False:
+                print(f"Error: key tier '{tier}' has no pagination support (limits file: "
+                      f"{args.limits_file}). Page >1 is not possible; run the keyword "
+                      f"single-page workflow instead.", file=sys.stderr)
+                return 2
+            cap = limits.get("max_items") or 0
+            if cap and args.max > cap:
+                print(f"Note: --max {args.max} exceeds tier cap ({tier}: {cap}/request); using {cap}.",
+                      file=sys.stderr)
+                args.max = cap
 
     budget_log = Path(args.budget_log)
     budget_log.parent.mkdir(parents=True, exist_ok=True)

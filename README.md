@@ -28,11 +28,16 @@ Given a date range, the pipeline runs day by day (each day fully closes before t
 
 Requirements: Python 3.10+ (stdlib only, no third-party packages).
 
-1. Get an ALLNewsAPI key (paid plan required for pagination / full text).
+1. Get an ALLNewsAPI key (pagination / full text requires a paid plan).
 2. Provide the key in either way:
    - `set ALLNEWSAPI_API_KEY=YOUR_KEY` (recommended), or
    - put the key in a local file `allnewsapi_api_key.txt` next to your working directory.
-3. Optional environment variables to relocate the ledgers: `ALLNEWSAPI_KEY_FILE`, `ALLNEWSAPI_BUDGET_LOG` (or the `--key-file` / `--budget-log` flags).
+3. **First use: detect your key tier** —
+   ```bash
+   python scripts/probe_key_tier.py
+   ```
+   This spends 2–3 requests and writes `data/allnewsapi_limits.json` (per-request item cap, pagination availability, full-text availability). The fetch script reads that file automatically: it refuses `--page > 1` on keys without pagination and caps `--max` to the tier limit, so you never waste requests discovering limits the hard way. Re-run the probe whenever you switch keys.
+4. Optional environment variables to relocate files: `ALLNEWSAPI_KEY_FILE`, `ALLNEWSAPI_BUDGET_LOG`, `ALLNEWSAPI_LIMITS_FILE` (or the corresponding CLI flags).
 
 All paths (cache, output, ledgers) are **relative to your working directory**:
 
@@ -40,6 +45,7 @@ All paths (cache, output, ledgers) are **relative to your working directory**:
 <workdir>/
 ├── allnewsapi_api_key.txt      # local key file (never commit this)
 ├── data/
+│   ├── allnewsapi_limits.json  # detected key-tier limits (from probe_key_tier.py)
 │   ├── api_budget.jsonl        # budget log (keep — deletes would break usage counting)
 │   └── rs_cache/               # per-day full sweep caches + .ledger.json page ledgers
 └── rs_news/
@@ -79,6 +85,7 @@ Copy this folder into your agent's skill directory (e.g. `~/.claude/skills/remot
 ```
 SKILL.md                      # the agent-facing workflow (the skill itself)
 scripts/fetch_allnews_paid.py # one-request-at-a-time fetcher with ledger + budget log
+scripts/probe_key_tier.py     # first-use key-tier detector (writes data/allnewsapi_limits.json)
 references/query-themes.md    # fallback keyword sub-queries (≤100 chars each)
 ```
 
